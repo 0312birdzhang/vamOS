@@ -16,6 +16,7 @@ RUN apk add --no-cache \
     e2fsprogs \
     findutils \
     flex \
+    gcompat \
     git \
     libcap \
     linux-headers \

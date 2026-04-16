@@ -57,7 +57,7 @@ docker build -f tools/build/Dockerfile.builder -t vamos-builder "$DIR" \
   --build-arg GID="$(id -g)"
 
 echo "Starting builder container"
-MOUNT_CONTAINER_ID=$(docker run -d --privileged -v "$DIR:$DIR" vamos-builder)
+MOUNT_CONTAINER_ID=$(docker run -d --privileged -v "$DIR:$DIR" --device /dev/loop-control --device /dev/loop0 --device /dev/loop1 --device /dev/loop2 --device /dev/loop3 --device /dev/loop4 --device /dev/loop5 --device /dev/loop6 --device /dev/loop7 vamos-builder)
 
 # Cleanup containers on possible exit
 trap "echo \"Cleaning up containers:\"; \
@@ -90,6 +90,8 @@ docker container rm -f $MOUNT_CONTAINER_ID" EXIT
 echo "Building and extracting vamos docker image"
 docker buildx build -f tools/build/Dockerfile --platform=linux/arm64 \
   --output "type=tar,dest=-" \
+  --build-arg HTTP_PROXY="http://192.168.2.90:9530" \
+  --build-arg HTTPS_PROXY="http://192.168.2.90:9530" \
   --provenance=false \
   --build-arg VOID_ROOTFS="${VOID_ROOTFS_FILE#"$DIR/"}" \
   "$DIR" | docker exec -i "$MOUNT_CONTAINER_ID" tar -xf - -C "$ROOTFS_DIR"

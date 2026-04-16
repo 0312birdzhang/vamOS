@@ -167,8 +167,54 @@ ln -sf /etc/sv/agetty-ttyAMA0 /etc/runit/runsvdir/default/ 2>/dev/null
 
 # Install uv (Python package manager)
 export XDG_DATA_HOME="/usr/local"
-curl -LsSf https://astral.sh/uv/install.sh | sh
+export HOME="/root"
+
+# Download and install uv with retry
+install_uv() {
+    echo "Attempting to install uv..."
+    local attempts=3
+    local delay=5
+    
+    for ((i=1; i<=$attempts; i++)); do
+        echo "Attempt $i/$attempts..."
+        if curl -LsSf https://astral.sh/uv/install.sh -o /tmp/uv_install.sh; then
+            if sh /tmp/uv_install.sh; then
+                echo "uv installed successfully!"
+                rm -f /tmp/uv_install.sh
+                return 0
+            fi
+        fi
+        echo "Failed, retrying in $delay seconds..."
+        sleep $delay
+    done
+    
+    echo "ERROR: Failed to install uv after $attempts attempts"
+    return 1
+}
+
+# Try to install uv
+if ! install_uv; then
+    echo "Trying alternative installation method..."
+    # Alternative: use pip to install uv
+    if command -v pip3 &> /dev/null; then
+        echo "Installing uv via pip..."
+        pip3 install uv
+    else
+        echo "ERROR: No pip3 found, cannot install uv"
+        exit 1
+    fi
+fi
+
+# Add uv to PATH
 export PATH="$HOME/.local/bin:$PATH"
+
+# Ensure uv is available
+if ! command -v uv &> /dev/null; then
+    echo "ERROR: uv command not found after installation"
+    echo "Checking if uv binary exists:"
+    ls -la $HOME/.local/bin/ || true
+    exit 1
+fi
 
 # Install Python 3.12 via uv (Void has 3.14 which is too new)
 uv python install 3.12

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -e
+set -x
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." >/dev/null && pwd)"
 cd "$DIR"
@@ -11,13 +11,12 @@ TMP_DIR="$DIR/build/tmp-kernel"
 OUT_DIR="$DIR/build"
 BOOT_IMG=./boot.img
 
-BASE_DEFCONFIG="defconfig"
+BASE_DEFCONFIG="defconfig+sm8150.config"
 CONFIG_FRAGMENT="$DIR/kernel/configs/vamos.config"
 
-COMMON_DTSI="$DIR/kernel/dts/sdm845-comma-common.dtsi"
+COMMON_DTSI="$DIR/kernel/dts/sm8150.dtsi"
 DTS_FILES=(
-  "$DIR/kernel/dts/sdm845-comma-mici.dts"
-  "$DIR/kernel/dts/sdm845-comma-tizi.dts"
+  "$DIR/kernel/dts/sm8150-xiaomi-nabu.dts"
 )
 
 HOST_OS="$(uname)"
@@ -119,10 +118,10 @@ apply_patches() {
 
 build_kernel() {
   # Apply patches to kernel tree
-  apply_patches
+  #apply_patches
 
   # Install the device tree files
-  install_dts
+  #install_dts
 
   # Cross-compilation setup
   ARCH_HOST=$(uname -m)
@@ -142,21 +141,27 @@ build_kernel() {
   # Reproducible builds
   export KBUILD_BUILD_USER="vamos"
   export KBUILD_BUILD_HOST="vamos"
-  export KCFLAGS="-w"
-
+  export KCFLAGS="-w -U_FORTIFY_SOURCE"
+  export HOSTCFLAGS="-U_FORTIFY_SOURCE"
+  
   GIT_REV="$(git -C $DIR rev-parse --short HEAD)"
   export LOCALVERSION="-vamos-$GIT_REV"
 
   # Build kernel
   cd "$KERNEL_DIR"
 
-  echo "-- Loading base config $BASE_DEFCONFIG --"
-  make O=out "$BASE_DEFCONFIG"
+  echo "-- Loading base config defconfig --"
+  ls -alh $KERNEL_DIR
+  ls -alh $KERNEL_DIR/arch/arm64/configs
+  mkdir -p out/scripts/basic
+  make -C scripts/basic fixdep
+  cp scripts/basic/fixdep out/scripts/basic/fixdep
+  make O=out defconfig
 
-  echo "-- Merging config fragment $(basename "$CONFIG_FRAGMENT") --"
+  echo "-- Merging config fragment sm8150.config --"
   KCONFIG_CONFIG=out/.config \
     bash scripts/kconfig/merge_config.sh \
-    -m -y out/.config "$CONFIG_FRAGMENT"
+    -m -y out/.config arch/arm64/configs/sm8150.config
   # Point EXTRA_FIRMWARE_DIR to our firmware directory
   echo "CONFIG_EXTRA_FIRMWARE_DIR=\"$DIR/kernel/firmware\"" >> out/.config
   make olddefconfig O=out
@@ -239,10 +244,12 @@ install_dts() {
   local dst_dir="$KERNEL_DIR/arch/arm64/boot/dts/qcom"
 
   echo "-- Installing DTS/DTSI files --"
+  echo "$COMMON_DTSI" "$dst_dir/"
 
   cp "$COMMON_DTSI" "$dst_dir/"
   for dts in "${DTS_FILES[@]}"; do
     cp "$dts" "$dst_dir/"
+    echo "$dts" 
   done
 }
 
@@ -264,7 +271,6 @@ BOOT_IMG='$BOOT_IMG'
 
 DTS_FILES=(
   '${DTS_FILES[0]}'
-  '${DTS_FILES[1]}'
 )
 
 # building both kernel and system at same time cause git dubious ownership errors
